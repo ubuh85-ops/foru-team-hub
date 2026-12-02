@@ -1,0 +1,7 @@
+# Build only after compiling the existing API. Uses the inspected installed release.
+ARG OPENCLAW_IMAGE=ghcr.io/openclaw/openclaw@sha256:b9410d97c0c03dda70d934fb0a2eb1aef0e1b6eb48e7ebf8e15099e4423c16d0
+FROM ${OPENCLAW_IMAGE}
+WORKDIR /app
+COPY --chown=1000:1000 apps/api/dist/whatsapp/bridge.js apps/api/dist/whatsapp/gateway-ws.js apps/api/dist/whatsapp/provider.js apps/api/dist/whatsapp/config.js /app/foru-bridge/
+USER 1000:1000
+ENTRYPOINT ["node","/app/foru-bridge/bridge.js"]

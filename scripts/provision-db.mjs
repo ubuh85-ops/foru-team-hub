@@ -1,0 +1,4 @@
+import pg from 'pg';
+const appUrl=new URL(process.env.DATABASE_URL||''),password=decodeURIComponent(appUrl.password);if(!/^[a-zA-Z0-9_-]{32,100}$/.test(password)||!process.env.POSTGRES_ADMIN_PASSWORD)throw Error('Generated credentials required');
+const c=new pg.Client({host:appUrl.hostname,port:Number(appUrl.port||5432),user:'foru_admin',password:process.env.POSTGRES_ADMIN_PASSWORD,database:'postgres'});await c.connect();
+try{if(!(await c.query("SELECT 1 FROM pg_roles WHERE rolname='foru_team'")).rowCount)await c.query("CREATE ROLE foru_team LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD '"+password+"'");for(const name of ['foru_team','foru_team_rehearsal'])if(!(await c.query('SELECT 1 FROM pg_database WHERE datname=$1',[name])).rowCount)await c.query('CREATE DATABASE '+name+' OWNER foru_team');console.log('Dedicated Team Hub role and databases ready.');}finally{await c.end();}

@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.png binary
+# Preserve exact migration bytes/checksums already applied on the FORU VPS.
+apps/api/prisma/migrations/** -text

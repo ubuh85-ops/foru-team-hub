@@ -1,0 +1,46 @@
+# Requires an approved deployment. Contains no public ports or Docker socket.
+services:
+  whatsapp-bridge:
+    image: foru-team-hub:openclaw-bridge-phase1
+    network_mode: "container:foru-ai-ops-pilot-gateway-1"
+    user: "1000:1000"
+    init: true
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      HOME: /home/node
+      OPENCLAW_HOME: /home/node
+      OPENCLAW_STATE_DIR: /home/node/.openclaw
+      OPENCLAW_CONFIG_PATH: /home/node/.openclaw/openclaw.json
+      OPENCLAW_BRIDGE_TOKEN_FILE: /run/secrets/bridge-token
+      OPENCLAW_BRIDGE_STATE_DIR: /bridge-state
+      OPENCLAW_BRIDGE_PORT: "18790"
+      WHATSAPP_TIMEOUT_MS: "90000"
+      OPENCLAW_BRIDGE_UPSTREAM_TRANSPORT: gateway
+      OPENCLAW_BRIDGE_UPSTREAM_URL: ws://127.0.0.1:18789
+      OPENCLAW_BRIDGE_ALLOWED_GROUPS: ${WHATSAPP_DAILY_GROUP_ID:-}
+      OPENCLAW_ENTRYPOINT: /app/dist/index.js
+      NODE_COMPILE_CACHE: /tmp/node-compile
+      TZ: Asia/Jakarta
+    # Keep the existing Gateway secret in its operator-owned env file.
+    env_file:
+      - /home/opc/foru-ai-ops-pilot/.pilot.env
+    volumes:
+      - /home/opc/foru-ai-ops-pilot/state:/home/node/.openclaw:ro
+      - /opt/foru-team-hub/whatsapp-bridge/state:/bridge-state
+      - /opt/foru-team-hub/whatsapp-bridge/token:/run/secrets/bridge-token:ro
+    healthcheck:
+      test: ["CMD","node","--input-type=module","-e","import {readFile} from 'node:fs/promises';const token=(await readFile(process.env.OPENCLAW_BRIDGE_TOKEN_FILE,'utf8')).trim();const r=await fetch('http://127.0.0.1:'+(process.env.OPENCLAW_BRIDGE_PORT||18790)+'/health',{headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(15000)});if(!r.ok||!(await r.json()).reachable)process.exit(1);"]
+      interval: 30s
+      timeout: 20s
+      start_period: 10s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"

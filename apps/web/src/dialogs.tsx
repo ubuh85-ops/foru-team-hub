@@ -1,0 +1,9 @@
+import {WhatsAppDialog} from './whatsapp';
+import {TaskForm} from './tasks';
+import {TrashDialog} from './trash';
+import {StockRequestForm,StockRequestDetailModal} from './stock-requests';
+import type {Overlay} from './context';
+import {ActivityDetail,ActivityForm,CompleteForm} from './activity-dialogs';
+import {CodeDialog,MemberForm,OutletForm,TemplateForm} from './admin-dialogs';
+import {AutomationDialog,NotificationsDialog,PreferencesDialog,ProfileDialog} from './settings-dialogs';
+export function DialogManager({overlay:o}:{overlay:Overlay}){switch(o.kind){case 'whatsapp':return <WhatsAppDialog/>;case 'trash':return <TrashDialog/>;case 'stock-request-create':return <StockRequestForm request={o.request}/>;case 'stock-request-detail':return <StockRequestDetailModal id={o.id}/>;case 'create':if(o.activity?.type==='TASK'||o.type==='TASK'||o.reuse||o.template||!o.type&&!o.activity&&!o.source)return <TaskForm key={o.activity?.id||o.reuse?.id||o.template?.id||'new-task'} activity={o.activity} reuse={o.reuse} template={o.template}/>;if(o.type==='STOCK_ALERT'&&!o.activity)return <StockRequestForm/>;return <ActivityForm key={o.activity?.id||o.source?.id||'new'} activity={o.activity} reuse={o.reuse} template={o.template} source={o.source} type={o.type}/>;case 'detail':return <ActivityDetail key={o.id} id={o.id}/>;case 'complete':return <CompleteForm a={o.activity}/>;case 'member':return <MemberForm user={o.user}/>;case 'outlet':return <OutletForm outlet={o.outlet}/>;case 'template':return <TemplateForm template={o.template} activity={o.activity}/>;case 'code':return <CodeDialog user={o.user}/>;case 'notifications':return <NotificationsDialog/>;case 'preferences':return <PreferencesDialog/>;case 'profile':return <ProfileDialog/>;case 'automation':return <AutomationDialog reportDate={o.reportDate}/>;}}

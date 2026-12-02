@@ -1,0 +1,1 @@
+ALTER TABLE "Notification" ADD COLUMN "isTest" BOOLEAN NOT NULL DEFAULT false;

@@ -1,0 +1,5 @@
+import {DatabaseSync,backup} from 'node:sqlite';
+import {existsSync,mkdirSync,copyFileSync,cpSync,chownSync} from 'node:fs';
+import {join,resolve} from 'node:path';
+const old=resolve(process.argv[2]||'/legacy'),dest=resolve(process.argv[3]||'/snapshot');if(old===dest||existsSync(join(dest,'foru.sqlite')))throw Error('Snapshot destination must be new and separate.');
+mkdirSync(dest,{recursive:true,mode:0o700});const db=new DatabaseSync(join(old,'foru.sqlite'),{readOnly:true});await backup(db,join(dest,'foru.sqlite'));db.close();const frozen=new DatabaseSync(join(dest,'foru.sqlite'));frozen.exec('PRAGMA journal_mode=DELETE');if(frozen.prepare('PRAGMA integrity_check').get().integrity_check!=='ok')throw Error('Snapshot integrity check failed.');frozen.close();copyFileSync(join(old,'private.json'),join(dest,'private.json'));if(existsSync(join(old,'photos')))cpSync(join(old,'photos'),join(dest,'photos'),{recursive:true,errorOnExist:true,force:false});chownSync(dest,1000,1000);console.log('Consistent legacy snapshot ready.');

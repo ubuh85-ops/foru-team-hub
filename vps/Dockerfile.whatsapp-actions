@@ -1,0 +1,11 @@
+# Offline build for this additive release. Dependency manifests are unchanged.
+FROM foru-team-hub:wa-phase1-20261201b
+USER root
+WORKDIR /app
+COPY apps/api/prisma ./apps/api/prisma
+COPY apps/api/prisma.config.ts ./apps/api/prisma.config.ts
+RUN cd apps/api && ../../node_modules/.bin/prisma generate
+COPY apps/api/dist ./apps/api/dist
+COPY apps/web/dist ./apps/web/dist
+COPY scripts ./scripts
+USER node

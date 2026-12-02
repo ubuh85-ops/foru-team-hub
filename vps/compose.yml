@@ -1,0 +1,67 @@
+name: foru-team-hub-v2
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: foru-team-hub-v2-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: foru_admin
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set a generated password}
+      POSTGRES_DB: postgres
+    volumes:
+      - /opt/foru-team-hub/v2/database:/var/lib/postgresql/data
+    networks: [database]
+    mem_limit: 384m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U foru_admin -d postgres"]
+      interval: 10s
+      timeout: 4s
+      retries: 12
+  team:
+    image: ${FORU_IMAGE:-foru-team-hub:v2-20261118}
+    container_name: foru-team-hub-v2
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 120s
+    read_only: true
+    user: "1000:1000"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 384m
+    cpus: 0.75
+    environment:
+      NODE_ENV: production
+      PORT: 4090
+      BASE_PATH: /team/
+      PUBLIC_URL: https://foru.web.id/team/
+      POS_API_URL: http://api:3000/api
+      POS_BUSINESS_ID: business_foru
+      DATABASE_URL: ${DATABASE_URL:?Set database URL}
+      WHATSAPP_NOTIFICATION_ENABLED: ${WHATSAPP_NOTIFICATION_ENABLED:-false}
+      WHATSAPP_PROVIDER: ${WHATSAPP_PROVIDER:-openclaw}
+      OPENCLAW_TRANSPORT: ${OPENCLAW_TRANSPORT:-bridge}
+      OPENCLAW_GATEWAY_URL: ${OPENCLAW_GATEWAY_URL:-}
+      OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN:-}
+      OPENCLAW_CLI_PATH: ${OPENCLAW_CLI_PATH:-openclaw}
+      WHATSAPP_MAX_RETRIES: ${WHATSAPP_MAX_RETRIES:-3}
+      WHATSAPP_RETRY_INTERVALS_SECONDS: ${WHATSAPP_RETRY_INTERVALS_SECONDS:-60,300,900}
+      WHATSAPP_TIMEOUT_MS: ${WHATSAPP_TIMEOUT_MS:-90000}
+      FORU_HUB_BASE_URL: ${FORU_HUB_BASE_URL:-https://foru.web.id/team/}
+      WHATSAPP_DAILY_GROUP_ID: ${WHATSAPP_DAILY_GROUP_ID:-}
+      WHATSAPP_DAILY_GROUP_NAME: ${WHATSAPP_DAILY_GROUP_NAME:-}
+      RUN_JOBS: ${RUN_JOBS:-true}
+      READ_ONLY: ${READ_ONLY:-false}
+    volumes:
+      - /opt/foru-team-hub/v2/data:/data
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    expose: ["4090"]
+    networks: [database,pos]
+    depends_on:
+      db: {condition: service_healthy}
+networks:
+  database:
+    internal: true
+  pos:
+    external: true
+    name: deploy_default

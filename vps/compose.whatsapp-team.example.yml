@@ -1,0 +1,8 @@
+# Merge with the existing vps/compose.yml only after deployment approval.
+services:
+  team:
+    networks: [database,pos,openclaw]
+networks:
+  openclaw:
+    external: true
+    name: foru-ai-ops-pilot_default

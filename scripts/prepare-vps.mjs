@@ -1,0 +1,6 @@
+// Run in node:24-alpine with /opt/foru-team-hub mounted at /host. Outputs no credentials.
+import {mkdirSync,existsSync,readFileSync,writeFileSync,chmodSync,chownSync,statSync} from 'node:fs';
+import {randomBytes} from 'node:crypto';
+import {resolve} from 'node:path';
+const [release]=process.argv.slice(2);if(!/^20261118-v2[a-z0-9-]*$/.test(release||''))throw Error('Explicit release name required.');
+const owner=statSync(resolve('/host/releases',release));const root='/host/v2';mkdirSync(root,{recursive:true,mode:0o700});let s;const file=root+'/secrets.json';if(existsSync(file))s=JSON.parse(readFileSync(file));else{s={admin:randomBytes(32).toString('base64url'),app:randomBytes(32).toString('base64url')};writeFileSync(file,JSON.stringify(s),{mode:0o600,flag:'wx'});}for(const d of ['data','rehearsal','backups']){mkdirSync(root+'/'+d,{recursive:true,mode:0o700});if(d!=='backups')chownSync(root+'/'+d,1000,1000);}const env=resolve('/host/releases',release,'vps/.env');if(!existsSync(env))writeFileSync(env,`POSTGRES_ADMIN_PASSWORD=${s.admin}\nDATABASE_URL=postgresql://foru_team:${s.app}@db:5432/foru_team\nRUN_JOBS=false\nREAD_ONLY=true\n`,{mode:0o600,flag:'wx'});chmodSync(env,0o600);for(const p of [root,file,env,root+'/backups'])chownSync(p,owner.uid,owner.gid);console.log('Private VPS configuration prepared.');

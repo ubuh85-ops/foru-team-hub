@@ -1,0 +1,14 @@
+import {Router} from 'express';
+import type {PrismaClient} from '@prisma/client';
+import multer from 'multer';
+import {createHash,randomUUID} from 'node:crypto';
+import {writeFile,unlink,stat} from 'node:fs/promises';
+import {resolve,join} from 'node:path';
+import {actor} from './auth.js';
+import type {Config} from './config.js';
+import {asyncRoute,ensure} from './errors.js';
+import {activity,log,notify} from './activities.js';
+const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:2*1024*1024,files:1,fields:1}});
+function validImage(mime:string,b:Buffer){if(mime==='image/jpeg')return b.length>3&&b[0]===255&&b[1]===216&&b[2]===255;if(mime==='image/png')return b.length>8&&b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));if(mime==='image/webp')return b.length>12&&b.subarray(0,4).toString()==='RIFF'&&b.subarray(8,12).toString()==='WEBP';return false;}
+export function attachmentRoutes(db:PrismaClient,cfg:Config){const r=Router();r.post('/activities/:id/attachments',upload.single('file'),asyncRoute(async(req,res)=>{const u=actor(req),a=await activity(db,u,String(req.params.id)),f=req.file;ensure(f&&validImage(f.mimetype,f.buffer),400,'Pilih foto JPG, PNG, atau WebP yang valid, maksimal 2 MB.');ensure(await db.attachment.count({where:{activityId:a.id}})<6,400,'Maksimal 6 foto per aktivitas.');const id=randomUUID(),file=join(cfg.dataDir,'attachments',id);await writeFile(file,f.buffer,{flag:'wx',mode:0o600});try{const data=await db.$transaction(async tx=>{await tx.$queryRaw`SELECT id FROM "Activity" WHERE id=${a.id} FOR UPDATE`;ensure(await tx.activity.count({where:{id:a.id,deletedAt:null}}),404,'Aktivitas sudah dihapus.');ensure(await tx.attachment.count({where:{activityId:a.id}})<6,400,'Maksimal 6 foto per aktivitas.');const p=await tx.attachment.create({data:{id,activityId:a.id,uploaderId:u.id,fileName:f.originalname.slice(0,100).replace(/[\r\n/\\]/g,'_'),storageKey:id,mime:f.mimetype,size:f.size,sha256:createHash('sha256').update(f.buffer).digest('hex'),kind:req.body.kind==='RECEIPT'?'RECEIPT':'PHOTO'}});await log(tx,u,a.id,'ATTACHMENT_ADDED','Menambahkan foto pendukung.',{},{attachmentId:id,kind:p.kind});await notify(tx,u,a,'UPDATE','Foto ditambahkan: '+a.title);return p;});res.status(201).json({data:{id:data.id,fileName:data.fileName,mime:data.mime,size:data.size,kind:data.kind}});}catch(e){await unlink(file);throw e;}}));
+ r.get('/attachments/:id',asyncRoute(async(req,res)=>{const u=actor(req),p=await db.attachment.findUnique({where:{id:String(req.params.id)}});ensure(p,404,'Foto tidak ditemukan.');await activity(db,u,p.activityId);ensure(/^[a-zA-Z0-9-]+$/.test(p.storageKey),404,'Foto tidak tersedia.');const file=resolve(cfg.dataDir,'attachments',p.storageKey);try{await stat(file);}catch{ensure(false,404,'Foto tidak tersedia.');}res.set({'Content-Type':p.mime,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Disposition':'inline'}).sendFile(file);}));return r;}

@@ -1,0 +1,584 @@
+generator client {
+  provider = "prisma-client-js"
+  engineType = "client"
+}
+datasource db {
+  provider = "postgresql"
+}
+enum Workspace {
+  PILOT
+  DEMO
+}
+enum UserRole {
+  OWNER
+  LEADER
+  STAFF
+}
+enum MemberState {
+  DRAFT
+  INVITED
+  ACTIVE
+  SUSPENDED
+}
+enum ActivityType {
+  STOCK_ALERT
+  TASK
+  PURCHASE_REQUEST
+}
+enum ActivityStatus {
+  OPEN
+  IN_PROGRESS
+  DONE
+}
+enum StockRequestStatus {
+  OPEN
+  PROCESSING
+  DELIVERED
+  RECEIVED
+  CLOSED
+}
+enum Priority {
+  URGENT
+  HIGH
+  NORMAL
+  LOW
+}
+enum StockCondition {
+  LOW
+  OUT
+}
+enum NotificationType {
+  ASSIGNMENT
+  REASSIGNMENT
+  COMMENT
+  COMPLETION
+  UPDATE
+  DEADLINE
+  OVERDUE
+  ESCALATION
+  DIGEST
+  MENTION
+}
+enum DeliveryState {
+  PENDING
+  SENDING
+  SENT
+  FAILED
+  EXPIRED
+  SUPPRESSED
+}
+model User {
+  id String @id @default(cuid())
+  workspace Workspace @default(PILOT)
+  username String
+  name String
+  role UserRole
+  state MemberState @default(DRAFT)
+  posUserId String? @unique
+  legacyAuthId String?
+  whatsappNumber String?
+  version Int @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  outlets UserOutlet[]
+  assigned Activity[] @relation("PIC")
+  created Activity[] @relation("Creator")
+  comments Comment[]
+  attachments Attachment[]
+  notifications Notification[]
+  logs ActivityLog[]
+  sessions Session[]
+  accessCode AccessCode?
+  preferences NotificationPreference?
+  subscriptions PushSubscription[]
+  templates ChecklistTemplate[]
+  taskMemberships ActivityMember[]
+  stepAssignments StepAssignment[]
+  checkedSteps ChecklistStep[] @relation("CheckedBy")
+  assignedSteps ChecklistStep[] @relation("StepPIC")
+  mentions CommentMention[]
+  stockRequests StockRequest[] @relation("OutletPIC")
+  fulfillments StockRequest[] @relation("FulfillmentPIC")
+  @@unique([workspace, username])
+  @@index([workspace,state,role])
+}
+model Outlet {
+  id String @id @default(cuid())
+  workspace Workspace @default(PILOT)
+  name String
+  code String
+  active Boolean @default(true)
+  version Int @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  users UserOutlet[]
+  activities Activity[]
+  templates TemplateOutlet[]
+  stockRequests StockRequest[]
+  @@unique([workspace,code])
+  @@index([workspace,active])
+}
+model UserOutlet {
+  userId String
+  outletId String
+  user User @relation(fields:[userId],references:[id],onDelete:Restrict)
+  outlet Outlet @relation(fields:[outletId],references:[id],onDelete:Restrict)
+  @@id([userId,outletId])
+  @@index([outletId,userId])
+}
+model Activity {
+  id String @id @default(cuid())
+  workspace Workspace @default(PILOT)
+  type ActivityType
+  title String
+  normalizedTitle String
+  activeDuplicateKey String? @unique
+  allowDuplicate Boolean @default(false)
+  description String @default("")
+  category String @default("")
+  outletId String?
+  picId String?
+  createdById String
+  priority Priority @default(NORMAL)
+  status ActivityStatus @default(OPEN)
+  dueAt DateTime? @db.Timestamptz(3)
+  startAt DateTime? @db.Timestamptz(3)
+  completedAt DateTime? @db.Timestamptz(3)
+  completionNotes String @default("")
+  version Int @default(1)
+  whatsappInitialAssignmentAt DateTime? @db.Timestamptz(3)
+  legacyData Json?
+  archivedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  outlet Outlet? @relation(fields:[outletId],references:[id],onDelete:Restrict)
+  pic User? @relation("PIC",fields:[picId],references:[id],onDelete:Restrict)
+  createdBy User @relation("Creator",fields:[createdById],references:[id],onDelete:Restrict)
+  stock StockAlertDetail?
+  purchase PurchaseRequestDetail? @relation("PurchaseDetail")
+  members ActivityMember[]
+  linkedPurchases PurchaseRequestDetail[] @relation("StockSource")
+  steps ChecklistStep[]
+  templateId String?
+  templateVersion Int?
+  templateTitle String?
+  comments Comment[]
+  attachments Attachment[]
+  notifications Notification[]
+  logs ActivityLog[]
+  @@index([workspace,outletId,status,dueAt])
+  @@index([workspace,picId,status,dueAt])
+  @@index([workspace,type,createdAt])
+  @@index([workspace,completedAt])
+  @@index([workspace,outletId,normalizedTitle,type,status])
+  deletedAt DateTime? @db.Timestamptz(3)
+  @@index([workspace,deletedAt])
+}
+model StockAlertDetail {
+  activityId String @id
+  currentStock Decimal @db.Decimal(14,3)
+  unit String
+  minimumStock Decimal? @db.Decimal(14,3)
+  condition StockCondition
+  replenishedQuantity Decimal? @db.Decimal(14,3)
+  activity Activity @relation(fields:[activityId],references:[id],onDelete:Cascade)
+}
+model PurchaseRequestDetail {
+  activityId String @id
+  quantity Decimal @db.Decimal(14,3)
+  unit String
+  purpose String @default("")
+  estimatedPrice Decimal? @db.Decimal(14,2)
+  actualAmount Decimal? @db.Decimal(14,2)
+  purchasedQuantity Decimal? @db.Decimal(14,3)
+  purchaseDate DateTime? @db.Timestamptz(3)
+  sourceStockAlertId String?
+  activeSourceStockId String? @unique
+  activity Activity @relation("PurchaseDetail",fields:[activityId],references:[id],onDelete:Cascade)
+  sourceStockAlert Activity? @relation("StockSource",fields:[sourceStockAlertId],references:[id],onDelete:Restrict)
+  @@index([sourceStockAlertId])
+}
+model ChecklistStep {
+  id String @id @default(cuid())
+  activityId String
+  label String
+  position Int
+  description String @default("")
+  dueAt DateTime? @db.Timestamptz(3)
+  checkedById String?
+  checkedBy User? @relation("CheckedBy",fields:[checkedById],references:[id],onDelete:SetNull)
+  assignees StepAssignment[]
+  done Boolean @default(false)
+  note String @default("")
+  checkedAt DateTime? @db.Timestamptz(3)
+  picId String?
+  pic User? @relation("StepPIC",fields:[picId],references:[id],onDelete:Restrict)
+  activity Activity @relation(fields:[activityId],references:[id],onDelete:Cascade)
+  @@unique([activityId,position])
+}
+model ChecklistTemplate {
+  id String @id @default(cuid())
+  workspace Workspace
+  title String
+  category String
+  steps Json
+  creatorId String
+  version Int @default(1)
+  archivedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  creator User @relation(fields:[creatorId],references:[id],onDelete:Restrict)
+  outlets TemplateOutlet[]
+  @@index([workspace,archivedAt,updatedAt])
+  deletedAt DateTime? @db.Timestamptz(3)
+  @@index([workspace,deletedAt])
+}
+model TemplateOutlet {
+  templateId String
+  outletId String
+  template ChecklistTemplate @relation(fields:[templateId],references:[id],onDelete:Cascade)
+  outlet Outlet @relation(fields:[outletId],references:[id],onDelete:Restrict)
+  @@id([templateId,outletId])
+}
+model Comment {
+  id String @id @default(cuid())
+  activityId String
+  authorId String?
+  body String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  mentions CommentMention[]
+  activity Activity @relation(fields:[activityId],references:[id],onDelete:Restrict)
+  author User? @relation(fields:[authorId],references:[id],onDelete:SetNull)
+  @@index([activityId,createdAt])
+}
+model Attachment {
+  id String @id @default(cuid())
+  activityId String
+  uploaderId String?
+  fileName String
+  storageKey String @unique
+  mime String
+  size Int
+  sha256 String
+  kind String @default("PHOTO")
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  activity Activity @relation(fields:[activityId],references:[id],onDelete:Restrict)
+  uploader User? @relation(fields:[uploaderId],references:[id],onDelete:SetNull)
+  @@index([activityId,createdAt])
+}
+model Notification {
+  id String @id @default(cuid())
+  workspace Workspace
+  recipientId String
+  activityId String?
+  stockRequestId String?
+  reportDate String?
+  type NotificationType
+  text String
+  eventKey String? @unique
+  isTest Boolean @default(false)
+  readAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  recipient User @relation(fields:[recipientId],references:[id],onDelete:Restrict)
+  activity Activity? @relation(fields:[activityId],references:[id],onDelete:Restrict)
+  stockRequest StockRequest? @relation(fields:[stockRequestId],references:[id],onDelete:Restrict)
+  deliveries PushDelivery[]
+  @@index([recipientId,readAt,createdAt])
+}
+model StockRequest {
+  id String @id @default(cuid())
+  sequence Int @unique @default(autoincrement())
+  workspace Workspace
+  outletId String
+  requesterId String
+  fulfillmentPicId String?
+  itemName String
+  unit String
+  requestedQuantity Decimal @db.Decimal(14,3)
+  priority Priority @default(NORMAL)
+  notes String @default("")
+  status StockRequestStatus @default(OPEN)
+  version Int @default(1)
+  closedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  outlet Outlet @relation(fields:[outletId],references:[id],onDelete:Restrict)
+  requester User @relation("OutletPIC",fields:[requesterId],references:[id],onDelete:Restrict)
+  fulfillmentPic User? @relation("FulfillmentPIC",fields:[fulfillmentPicId],references:[id],onDelete:Restrict)
+  deliveries StockDelivery[]
+  history StockRequestLog[]
+  notifications Notification[]
+  @@index([workspace,outletId,status,createdAt])
+  @@index([workspace,requesterId,status])
+  @@index([workspace,fulfillmentPicId,status])
+  deletedAt DateTime? @db.Timestamptz(3)
+  @@index([workspace,deletedAt])
+}
+model StockDelivery {
+  id String @id @default(cuid())
+  requestId String
+  deliveredQuantity Decimal @db.Decimal(14,3)
+  deliveredById String
+  deliveredAt DateTime @default(now()) @db.Timestamptz(3)
+  receivedQuantity Decimal? @db.Decimal(14,3)
+  receivedById String?
+  receivedAt DateTime? @db.Timestamptz(3)
+  stockInRecordedAt DateTime? @db.Timestamptz(3)
+  stockInReference String @default("")
+  request StockRequest @relation(fields:[requestId],references:[id],onDelete:Restrict)
+  @@index([requestId,deliveredAt])
+}
+model StockRequestLog {
+  id String @id @default(cuid())
+  requestId String
+  actorId String
+  actorName String
+  action String
+  message String
+  detail Json?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  request StockRequest @relation(fields:[requestId],references:[id],onDelete:Restrict)
+  @@index([requestId,createdAt])
+}
+model StepAssignment {
+  stepId String
+  userId String
+  step ChecklistStep @relation(fields:[stepId],references:[id],onDelete:Cascade)
+  user User @relation(fields:[userId],references:[id],onDelete:Restrict)
+  @@id([stepId,userId])
+}
+model McpReceipt {
+  actorId String
+  key String
+  digest String
+  taskId String?
+  @@id([actorId,key])
+}
+model McpGrant {
+  codeHash String @id
+  sessionId String
+  challenge String
+  expiresAt DateTime @db.Timestamptz(3)
+}
+model ActivityLog {
+  source String @default("WEB")
+  requestId String?
+  id String @id @default(cuid())
+  activityId String
+  action String
+  previousValue Json?
+  newValue Json?
+  actorId String?
+  message String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  activity Activity @relation(fields:[activityId],references:[id],onDelete:Restrict)
+  actor User? @relation(fields:[actorId],references:[id],onDelete:SetNull)
+  @@index([activityId,createdAt])
+}
+model Session {
+  kind String @default("POS")
+  id String @id @default(cuid())
+  userId String?
+  posUserId String
+  legacyTokenHash String? @unique
+  sealedPosToken String
+  expiresAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  user User? @relation(fields:[userId],references:[id],onDelete:Cascade)
+  @@index([posUserId,expiresAt])
+}
+model AccessCode {
+  userId String @id
+  codeHash String @unique
+  expiresAt DateTime @db.Timestamptz(3)
+  usedAt DateTime? @db.Timestamptz(3)
+  usedByPosUserId String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+}
+model LoginAttempt {
+  key String @id
+  count Int
+  expiresAt DateTime @db.Timestamptz(3)
+}
+model AdminLog {
+  id String @id @default(cuid())
+  workspace Workspace
+  actorId String
+  action String
+  targetId String
+  message String
+  previousValue Json?
+  newValue Json?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([workspace,createdAt])
+}
+model NotificationPreference {
+  userId String @id
+  remindHours Int @default(24)
+  commentsEnabled Boolean @default(true)
+  updatesEnabled Boolean @default(true)
+  pushEnabled Boolean @default(false)
+  quietEnabled Boolean @default(false)
+  quietStart Int @default(1320)
+  quietEnd Int @default(420)
+  showDetails Boolean @default(false)
+  version Int @default(1)
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+}
+model PushSubscription {
+  id String @id @default(cuid())
+  userId String
+  endpoint String @unique
+  endpointHash String
+  p256dh String
+  auth String
+  deviceName String
+  enabled Boolean @default(true)
+  lastStatus Int?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  lastSeen DateTime @default(now()) @db.Timestamptz(3)
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  deliveries PushDelivery[]
+  @@index([userId,enabled])
+}
+model PushDelivery {
+  id String @id @default(cuid())
+  notificationId String
+  subscriptionId String
+  state DeliveryState @default(PENDING)
+  attempts Int @default(0)
+  availableAt DateTime @default(now()) @db.Timestamptz(3)
+  leaseToken String?
+  leaseUntil DateTime? @db.Timestamptz(3)
+  lastStatus Int?
+  sentAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  notification Notification @relation(fields:[notificationId],references:[id],onDelete:Restrict)
+  subscription PushSubscription @relation(fields:[subscriptionId],references:[id],onDelete:Restrict)
+  @@unique([notificationId,subscriptionId])
+  @@index([state,availableAt])
+}
+model AutomationSetting {
+  workspace Workspace @id
+  remindersEnabled Boolean @default(false)
+  escalationEnabled Boolean @default(false)
+  digestEnabled Boolean @default(false)
+  escalationMinutes Int @default(60)
+  digestHour Int @default(9)
+  digestMinute Int @default(0)
+  version Int @default(1)
+}
+model DailyReport {
+  id String @id @default(cuid())
+  workspace Workspace
+  date String
+  snapshot Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([workspace,date])
+}
+model AutomationLock {
+  name String @id
+  token String
+  untilAt DateTime @db.Timestamptz(3)
+}
+model JobRun {
+  id String @id @default(cuid())
+  source String
+  result Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([createdAt])
+}
+model AppConfig {
+  key String @id
+  value Json
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model ActivityMember {
+  activityId String
+  userId String
+  activity Activity @relation(fields:[activityId],references:[id],onDelete:Cascade)
+  user User @relation(fields:[userId],references:[id],onDelete:Restrict)
+  @@id([activityId,userId])
+  @@index([userId,activityId])
+}
+model CommentMention {
+  commentId String
+  userId String
+  comment Comment @relation(fields:[commentId],references:[id],onDelete:Cascade)
+  user User @relation(fields:[userId],references:[id],onDelete:Restrict)
+  @@id([commentId,userId])
+  @@index([userId])
+}
+
+enum WhatsAppStatus {
+ PENDING
+ PROCESSING
+ SENT
+ FAILED
+ RETRY
+ SKIPPED
+ UNKNOWN
+}
+enum WhatsAppEvent {
+ TASK_CREATED_WITH_PIC
+ TASK_INITIAL_PIC_ASSIGNED
+ ACTIVITY_ASSIGNED
+ CHECKLIST_ASSIGNED
+ MENTION
+ STOCK_REQUEST_CREATED
+ STOCK_REQUEST_ASSIGNED
+ STOCK_REQUEST_PROCESSING
+ STOCK_REQUEST_DELIVERED
+ STOCK_REQUEST_RECEIVED
+ STOCK_REQUEST_CLOSED
+ DAILY_GROUP_SUMMARY
+}
+model WhatsAppSetting {
+ workspace Workspace @id
+ enabled Boolean @default(false)
+ newTaskEnabled Boolean @default(true)
+ assignmentEnabled Boolean @default(false)
+ mentionEnabled Boolean @default(false)
+ stockRequestEnabled Boolean @default(false)
+ dailySummaryEnabled Boolean @default(false)
+ dailySummaryHour Int @default(9)
+ dailySummaryMinute Int @default(0)
+ dailySummarySince DateTime? @db.Timestamptz(3)
+ version Int @default(1)
+ updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+model WhatsAppNotification {
+ id String @id @default(cuid())
+ workspace Workspace
+ eventType WhatsAppEvent
+ taskId String?
+ stockRequestId String?
+ commentId String?
+ stepId String?
+ recipientId String?
+ groupId String?
+ summaryDate String?
+ recipientNumber String?
+ message String @default("")
+ taskSnapshot Json
+ status WhatsAppStatus @default(PENDING)
+ attemptCount Int @default(0)
+ providerMessageId String?
+ providerResponse Json?
+ lastError String?
+ safeToRetry Boolean @default(false)
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ sentAt DateTime? @db.Timestamptz(3)
+ nextRetryAt DateTime? @db.Timestamptz(3)
+ leaseToken String?
+ leaseUntil DateTime? @db.Timestamptz(3)
+ isTest Boolean @default(false)
+ idempotencyKey String @unique
+ version Int @default(1)
+ @@index([taskId,recipientId,eventType])
+ @@index([stockRequestId,createdAt])
+ @@index([status,nextRetryAt])
+ @@index([workspace,createdAt])
+}

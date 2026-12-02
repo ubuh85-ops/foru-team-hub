@@ -1,0 +1,13 @@
+ALTER TYPE "NotificationType" ADD VALUE 'MENTION';
+ALTER TABLE "Activity" ALTER COLUMN "outletId" DROP NOT NULL;
+ALTER TABLE "Activity" ADD CONSTRAINT "Activity_general_task_only" CHECK ("outletId" IS NOT NULL OR "type" = 'TASK');
+ALTER TABLE "ChecklistStep" ADD COLUMN "picId" TEXT;
+ALTER TABLE "ChecklistStep" ADD CONSTRAINT "ChecklistStep_picId_fkey" FOREIGN KEY ("picId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+CREATE TABLE "ActivityMember" ("activityId" TEXT NOT NULL, "userId" TEXT NOT NULL, CONSTRAINT "ActivityMember_pkey" PRIMARY KEY ("activityId","userId"));
+ALTER TABLE "ActivityMember" ADD CONSTRAINT "ActivityMember_activityId_fkey" FOREIGN KEY ("activityId") REFERENCES "Activity"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "ActivityMember" ADD CONSTRAINT "ActivityMember_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+CREATE TABLE "CommentMention" ("commentId" TEXT NOT NULL, "userId" TEXT NOT NULL, CONSTRAINT "CommentMention_pkey" PRIMARY KEY ("commentId","userId"));
+ALTER TABLE "CommentMention" ADD CONSTRAINT "CommentMention_commentId_fkey" FOREIGN KEY ("commentId") REFERENCES "Comment"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "CommentMention" ADD CONSTRAINT "CommentMention_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+CREATE INDEX "ActivityMember_userId_activityId_idx" ON "ActivityMember"("userId","activityId");
+CREATE INDEX "CommentMention_userId_idx" ON "CommentMention"("userId");
